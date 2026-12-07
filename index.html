@@ -1,4 +1,97 @@
-async function analyzujInzerat(text) {
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filtr pozemků</title>
+<style>
+:root{
+  --blue:#0061ff; --blue-dark:#004bcc; --bg:#f7f8fa; --card:#ffffff;
+  --text:#1a1a1a; --muted:#6b7280; --border:#e5e7eb;
+  --green:#0a8a3d; --green-bg:#e6f6ec;
+  --red:#d2232a; --red-bg:#fdeaea;
+  --amber:#b45309; --amber-bg:#fef3e0;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:var(--bg); color:var(--text); min-height:100vh;
+}
+header{
+  background:#fff; border-bottom:1px solid var(--border);
+  padding:16px 20px; position:sticky; top:0; z-index:10;
+}
+header h1{font-size:19px; font-weight:700; color:var(--blue-dark); letter-spacing:-0.2px;}
+header p{font-size:12px; color:var(--muted); margin-top:2px;}
+main{max-width:760px; margin:0 auto; padding:20px 16px 60px;}
+.card{
+  background:var(--card); border:1px solid var(--border); border-radius:12px;
+  padding:18px; margin-bottom:16px; box-shadow:0 1px 2px rgba(0,0,0,.04);
+}
+textarea{
+  width:100%; min-height:160px; border:1px solid var(--border); border-radius:8px;
+  padding:12px; font-size:14px; font-family:inherit; resize:vertical; color:var(--text);
+}
+textarea:focus{outline:none; border-color:var(--blue);}
+button{
+  background:var(--blue); color:#fff; border:none; border-radius:8px;
+  padding:12px 20px; font-size:15px; font-weight:600; cursor:pointer;
+  width:100%; margin-top:12px; transition:background .15s;
+}
+button:hover{background:var(--blue-dark);}
+button:disabled{background:#9ca3af; cursor:not-allowed;}
+.badge{
+  display:inline-block; padding:6px 14px; border-radius:999px;
+  font-size:13px; font-weight:700; letter-spacing:.3px;
+}
+.badge.ok{background:var(--green-bg); color:var(--green);}
+.badge.no{background:var(--red-bg); color:var(--red);}
+.badge.check{background:var(--amber-bg); color:var(--amber);}
+.result-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;}
+.result-head h2{font-size:17px; font-weight:700;}
+.reason{font-size:13px; color:var(--muted); margin-bottom:14px; line-height:1.5;}
+.grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;}
+.stat{border:1px solid var(--border); border-radius:8px; padding:10px 12px;}
+.stat .label{font-size:11px; text-transform:uppercase; color:var(--muted); font-weight:600; letter-spacing:.3px;}
+.stat .value{font-size:15px; font-weight:700; margin-top:3px;}
+.stat .value.yes{color:var(--green);}
+.stat .value.no2{color:var(--red);}
+.section-title{font-size:12px; text-transform:uppercase; color:var(--muted); font-weight:700; letter-spacing:.4px; margin:14px 0 8px;}
+.flags{list-style:none;}
+.flags li{
+  background:var(--amber-bg); color:#7a4a04; border-radius:6px; padding:8px 10px;
+  font-size:13px; margin-bottom:6px; display:flex; gap:8px;
+}
+.flags li::before{content:"⚠"; flex-shrink:0;}
+.flags.empty{color:var(--muted); font-size:13px; background:none; padding:0;}
+.katastr-box{
+  background:#eef4ff; border:1px solid #cfe0ff; border-radius:8px; padding:12px;
+  font-size:13px; color:#1e3a6e; line-height:1.5;
+}
+.loading{text-align:center; padding:30px; color:var(--muted); font-size:14px;}
+.spinner{
+  width:28px; height:28px; border:3px solid var(--border); border-top-color:var(--blue);
+  border-radius:50%; margin:0 auto 10px; animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+.error-box{background:var(--red-bg); color:var(--red); border-radius:8px; padding:12px; font-size:13px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏡 Filtr pozemků</h1>
+  <p>Automatická kontrola inzerátů podle investičních kritérií</p>
+</header>
+<main>
+  <div class="card">
+    <textarea id="input" placeholder="Vlož text inzerátu pozemku..."></textarea>
+    <button id="btn" onclick="run()">Analyzovat inzerát</button>
+  </div>
+  <div id="output"></div>
+</main>
+
+<script>
+async function analyzujInzerat(text){
   const resp = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -41,9 +134,79 @@ Vrať odpověď striktně v této JSON struktuře:
   const data = await resp.json();
   const raw = data.content.find(b => b.type === "text")?.text || "{}";
   const clean = raw.replace(/```json|```/g, "").trim();
-  try {
-    return JSON.parse(clean);
-  } catch {
-    return { status: "KE_KONTROLE", duvod_zamitnuti: "Chyba parsování odpovědi", parametry: null, rizika_a_red_flags: [], doporuceni_pro_katastr: null };
+  return JSON.parse(clean);
+}
+
+function fmtNum(n){
+  return n == null ? "—" : n.toLocaleString("cs-CZ");
+}
+
+function badgeInfo(status){
+  if(status === "SCHVALENO") return {cls:"ok", label:"✓ SCHVÁLENO"};
+  if(status === "ZAMITNUTO") return {cls:"no", label:"✕ ZAMÍTNUTO"};
+  return {cls:"check", label:"⏳ KE KONTROLE"};
+}
+
+function render(res){
+  const b = badgeInfo(res.status);
+  const p = res.parametry || {};
+  const flags = res.rizika_a_red_flags || [];
+
+  const flagsHtml = flags.length
+    ? `<ul class="flags">${flags.map(f => `<li>${escapeHtml(f)}</li>`).join("")}</ul>`
+    : `<p class="flags empty">Žádná rizika nebyla v textu zmíněna.</p>`;
+
+  document.getElementById("output").innerHTML = `
+    <div class="card">
+      <div class="result-head">
+        <h2>Výsledek analýzy</h2>
+        <span class="badge ${b.cls}">${b.label}</span>
+      </div>
+      ${res.duvod_zamitnuti ? `<p class="reason"><strong>Důvod:</strong> ${escapeHtml(res.duvod_zamitnuti)}</p>` : ""}
+      <div class="grid">
+        <div class="stat"><div class="label">Lokalita</div><div class="value">${escapeHtml(p.lokalita || "—")}</div></div>
+        <div class="stat"><div class="label">Typ pozemku</div><div class="value">${escapeHtml(p.typ_pozemku || "—")}</div></div>
+        <div class="stat"><div class="label">Výměra</div><div class="value">${fmtNum(p.vymera_m2)} m²</div></div>
+        <div class="stat"><div class="label">Cena</div><div class="value">${fmtNum(p.cena_czk)} Kč</div></div>
+        <div class="stat" style="grid-column:1/-1">
+          <div class="label">100 % vlastnictví</div>
+          <div class="value ${p.je_100_procent_vlastnictvi ? "yes" : "no2"}">${p.je_100_procent_vlastnictvi ? "Ano" : "Ne / nejisté"}</div>
+        </div>
+      </div>
+      <div class="section-title">Rizika a red flags</div>
+      ${flagsHtml}
+      <div class="section-title">Doporučení pro iKatastr.cz</div>
+      <div class="katastr-box">${escapeHtml(res.doporuceni_pro_katastr || "Není k dispozici.")}</div>
+    </div>
+  `;
+}
+
+function escapeHtml(s){
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+async function run(){
+  const text = document.getElementById("input").value.trim();
+  const btn = document.getElementById("btn");
+  const out = document.getElementById("output");
+  if(!text){ return; }
+
+  btn.disabled = true;
+  btn.textContent = "Analyzuji...";
+  out.innerHTML = `<div class="card loading"><div class="spinner"></div>Analyzuji inzerát...</div>`;
+
+  try{
+    const res = await analyzujInzerat(text);
+    render(res);
+  }catch(e){
+    out.innerHTML = `<div class="card"><div class="error-box">Chyba při analýze: ${escapeHtml(e.message || String(e))}</div></div>`;
+  }finally{
+    btn.disabled = false;
+    btn.textContent = "Analyzovat inzerát";
   }
 }
+</script>
+</body>
+</html>
