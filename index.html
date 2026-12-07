@@ -1,0 +1,49 @@
+async function analyzujInzerat(text) {
+  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 1000,
+      messages: [{
+        role: "user",
+        content: `Jsi automatizovaný analytický filtr pro realitní aplikaci. Analyzuj surový text inzerátu pozemku a vrať výsledek VÝHRADNĚ jako validní JSON, bez markdown obalu.
+
+KRITÉRIA PRO SCHVÁLENÍ:
+1. Cena <= 1 000 000 Kč
+2. Výměra mezi 4 000 m² a 10 000 m²
+3. Typ: zahrada, louka, orná půda, ostatní plocha, sad, vinice (NE stavební parcela)
+4. Lokalita: Moravskoslezský, Olomoucký nebo Zlínský kraj (do cca 150 km od Ostravy)
+5. Vlastnictví: 100 % (jakýkoliv spoluvlastnický podíl = ZAMÍTNUTO)
+
+Vstupní text inzerátu:
+"""
+${text}
+"""
+
+Vrať odpověď striktně v této JSON struktuře:
+{
+  "status": "SCHVALENO" | "ZAMITNUTO" | "KE_KONTROLE",
+  "duvod_zamitnuti": "string nebo null",
+  "parametry": {
+    "lokalita": "string",
+    "typ_pozemku": "string",
+    "vymera_m2": number nebo null,
+    "cena_czk": number nebo null,
+    "je_100_procent_vlastnictvi": boolean
+  },
+  "rizika_a_red_flags": ["string"],
+  "doporuceni_pro_katastr": "string"
+}`
+      }]
+    })
+  });
+  const data = await resp.json();
+  const raw = data.content.find(b => b.type === "text")?.text || "{}";
+  const clean = raw.replace(/```json|```/g, "").trim();
+  try {
+    return JSON.parse(clean);
+  } catch {
+    return { status: "KE_KONTROLE", duvod_zamitnuti: "Chyba parsování odpovědi", parametry: null, rizika_a_red_flags: [], doporuceni_pro_katastr: null };
+  }
+}
